@@ -33,6 +33,11 @@ struct GalleryView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 HStack {
+                    if viewModel.isBackingUp {
+                        ProgressView(value: viewModel.backupProgress)
+                            .frame(width: 50)
+                    }
+
                     Button(action: {
                         Task { await viewModel.sync() }
                     }) {

@@ -25,35 +25,59 @@ class BackupManager: ObservableObject {
         let authorized = await photoLibraryService.requestAuthorization()
         guard authorized else { return }
 
-        // fetch assets
+        // 1. Fetch current DB state (Just IDs to check existence)
+        let existingPhotos = try? await repository.fetchAll()
+        let existingIDs = Set(existingPhotos?.compactMap { $0.localIdentifier } ?? [])
+
+        // 2. Fetch assets from PhotoKit
         let assets = photoLibraryService.fetchAssets()
 
-        // Update DB: Insert new photos if they don't exist
-        for asset in assets {
-            do {
-                // Use localIdentifier as unique ID
-                if try await repository.photo(withId: asset.localIdentifier) == nil {
-                    // Create Photo entity
-                    let resources = PHAssetResource.assetResources(for: asset)
-                    let filename = resources.first?.originalFilename ?? "Photo"
-                    let size = (resources.first?.value(forKey: "fileSize") as? Int) ?? 0
+        // 3. Filter for new assets
+        let newAssets = assets.filter { !existingIDs.contains($0.localIdentifier) }
 
-                    let photo = Photo(
-                        id: asset.localIdentifier,
-                        localIdentifier: asset.localIdentifier,
-                        filename: filename,
-                        localPath: nil,  // Managed by PhotoKit
-                        size: size,
-                        hash: nil,
-                        remoteURL: nil,
-                        status: .local
-                    )
-                    try await repository.save(photo)
+        guard !newAssets.isEmpty else { return }
+        print("Found \(newAssets.count) new photos to sync.")
+
+        // Run heavy processing in detached task
+        await Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self = self else { return }
+
+            // 4. Chunked processing
+            let batchSize = 100
+            var batch: [Photo] = []
+
+            for asset in newAssets {
+                let resources = PHAssetResource.assetResources(for: asset)
+                let filename = resources.first?.originalFilename ?? "Photo"
+                let size = (resources.first?.value(forKey: "fileSize") as? Int) ?? 0
+
+                let photo = Photo(
+                    id: asset.localIdentifier,
+                    localIdentifier: asset.localIdentifier,
+                    filename: filename,
+                    localPath: nil,
+                    size: size,
+                    hash: nil,
+                    remoteURL: nil,
+                    status: .local
+                )
+                batch.append(photo)
+
+                if batch.count >= batchSize {
+                    await self.saveBatch(batch)
+                    batch.removeAll()
                 }
-            } catch {
-                print("Error syncing asset \(asset.localIdentifier): \(error)")
             }
-        }
+
+            if !batch.isEmpty {
+                await self.saveBatch(batch)
+            }
+        }.value
+    }
+
+    // Helper
+    private func saveBatch(_ photos: [Photo]) async {
+        try? await repository.save(photos)
     }
 
     func backupAll() async {

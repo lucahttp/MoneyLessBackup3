@@ -5,6 +5,7 @@ import GRDB
 protocol PhotoRepository {
     func observePhotos() -> AnyPublisher<[Photo], Error>
     func save(_ photo: Photo) async throws
+    func save(_ photos: [Photo]) async throws
     func delete(_ photo: Photo) async throws
     func fetchAll() async throws -> [Photo]
     func photo(withId id: String) async throws -> Photo?
@@ -29,6 +30,14 @@ class GRDBPhotoRepository: PhotoRepository {
     func save(_ photo: Photo) async throws {
         try await dbQueue.write { db in
             try photo.save(db)
+        }
+    }
+
+    func save(_ photos: [Photo]) async throws {
+        try await dbQueue.write { db in
+            for photo in photos {
+                try photo.save(db)
+            }
         }
     }
 

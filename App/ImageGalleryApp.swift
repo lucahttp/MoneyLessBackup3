@@ -8,7 +8,7 @@ import SwiftUI
 struct ImageGalleryApp: App {
     // Dependency Injection
     static let repository = GRDBPhotoRepository()
-    static let cloudService = MockCloudService()
+    static let cloudService = CloudServiceProxy()
     static let photoLibraryService = PhotoLibraryService()
     static let localFileService = LocalFileService()  // Kept for legacy/cleanup if needed, or remove? Keeping for ABI
     static let backupManager = BackupManager(

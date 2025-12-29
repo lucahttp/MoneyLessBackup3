@@ -16,7 +16,7 @@ class GalleryViewModel: ObservableObject {
         setupObservation()
     }
 
-    private func setupObservation() {
+    func setupObservation() {
         repository.observePhotos()
             .receive(on: DispatchQueue.main)
             .sink { completion in
@@ -27,7 +27,20 @@ class GalleryViewModel: ObservableObject {
                 self?.photos = photos
             }
             .store(in: &cancellables)
+
+        backupManager.$isBackingUp
+            .receive(on: DispatchQueue.main)
+            .assign(to: \.isBackingUp, on: self)
+            .store(in: &cancellables)
+
+        backupManager.$backupProgress
+            .receive(on: DispatchQueue.main)
+            .assign(to: \.backupProgress, on: self)
+            .store(in: &cancellables)
     }
+
+    @Published var isBackingUp = false
+    @Published var backupProgress = 0.0
 
     func sync() async {
         await backupManager.sync()
